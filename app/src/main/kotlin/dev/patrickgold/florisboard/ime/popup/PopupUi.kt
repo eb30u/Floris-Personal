@@ -17,6 +17,16 @@
 package dev.patrickgold.florisboard.ime.popup
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredHeight
@@ -57,6 +67,26 @@ fun PopupBaseBox(
         }
     }
 
+    if (dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.isCloud && key.label != null) {
+        val dark = dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.config.isNightTheme
+        val diameter = (key.visibleBounds.height.toDp() * 1.25f).coerceIn(44.dp, 66.dp)
+        val edge = ((diameter - key.visibleBounds.width.toDp()) / 2).coerceAtLeast(0.dp)
+        val shift = when {
+            key.touchBounds.left <= 0f -> edge
+            key.touchBounds.right - key.visibleBounds.right > 3.dp.toPx() -> -edge
+            else -> 0.dp
+        }
+        Box(modifier, contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier.offset(x = shift, y = 3.dp).requiredSize(diameter).shadow(5.dp, CircleShape)
+                    .background(if (dark) Color(0xFF484A50) else Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(key.label.orEmpty(), fontSize = 29.sp, color = if (dark) Color.White else Color(0xFF202124))
+            }
+        }
+        return@with
+    }
     SnyggBox(
         elementName = FlorisImeUi.KeyPopupBox.elementName,
         attributes = attributes,

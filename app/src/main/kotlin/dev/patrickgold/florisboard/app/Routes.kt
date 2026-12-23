@@ -149,6 +149,10 @@ object Routes {
         object Smartbar
 
         @Serializable
+        @Deeplink("settings/speech")
+        object Speech
+
+        @Serializable
         @Deeplink("settings/typing")
         object Typing
 
@@ -298,6 +302,9 @@ object Routes {
             composableWithDeepLink(Settings.Keyboard::class) { KeyboardScreen() }
             composableWithDeepLink(Settings.InputFeedback::class) { InputFeedbackScreen() }
 
+            composableWithDeepLink(Settings.Speech::class) {
+                dev.patrickgold.florisboard.SpeechSettingsScreen()
+            }
             composableWithDeepLink(Settings.Smartbar::class) { SmartbarScreen() }
 
             composableWithDeepLink(Settings.Typing::class) { TypingScreen() }

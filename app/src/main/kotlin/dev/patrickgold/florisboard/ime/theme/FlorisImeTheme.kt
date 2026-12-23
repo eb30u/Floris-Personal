@@ -37,6 +37,11 @@ import org.florisboard.lib.snygg.ui.rememberSnyggTheme
 private val LocalConfig = staticCompositionLocalOf<ThemeExtensionComponent> { error("not init") }
 
 object FlorisImeTheme {
+    val isCloud: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = config.id == "cloud" || config.id == "cloud_dark"
+
     val config: ThemeExtensionComponent
         @Composable
         @ReadOnlyComposable

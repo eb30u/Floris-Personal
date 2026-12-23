@@ -10,6 +10,18 @@
   },
   "themes": [
     {
+      "id": "cloud_dark",
+      "label": "Cloud Dark",
+      "authors": [ "Floris Personal" ],
+      "isNight": true
+    },
+    {
+      "id": "cloud",
+      "label": "Cloud",
+      "authors": [ "Floris Personal" ],
+      "isNight": false
+    },
+    {
       "id": "floris_day",
       "label": "Floris Day",
       "authors": [ "patrickgold" ],

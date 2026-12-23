@@ -547,7 +547,7 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         )
         val keySpacingHorizontal = float(
             key = "keyboard__key_spacing_horizontal",
-            default = 2.0f,
+            default = 2.5f,
         )
         val bottomOffsetPortrait = int(
             key = "keyboard__bottom_offset_portrait",
@@ -623,11 +623,13 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         )
         val activeSubtypeId = long(
             key = "localization__active_subtype_id",
-            default = Subtype.DEFAULT.id,
+            default = 1L,
         )
         val subtypes = string(
             key = "localization__subtypes",
-            default = "[]",
+            default = dev.patrickgold.florisboard.ime.core.SubtypeJsonConfig.encodeToString(
+                listOf(Subtype.DEFAULT.copy(id = 1L), Subtype.PERSIAN),
+            ),
         )
     }
 
@@ -758,12 +760,12 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         )
         val dayThemeId = custom(
             key = "theme__day_theme_id",
-            default = extCoreTheme("floris_day"),
+            default = extCoreTheme("cloud"),
             serializer = ExtensionComponentName.Serializer,
         )
         val nightThemeId = custom(
             key = "theme__night_theme_id",
-            default = extCoreTheme("floris_night"),
+            default = extCoreTheme("cloud_dark"),
             serializer = ExtensionComponentName.Serializer,
         )
         val accentColor = custom(

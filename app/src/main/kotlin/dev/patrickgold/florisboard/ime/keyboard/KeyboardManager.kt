@@ -297,6 +297,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     fun commitGesture(word: String) {
+        FlorisImeService.translator()?.takeIf { it.visible }?.let {
+            it.append(fixCase(word) + " ")
+            return
+        }
         editorInstance.commitGesture(fixCase(word))
     }
 
@@ -694,6 +698,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     override fun onInputKeyUp(data: KeyData) = activeState.batchEdit {
+        if (FlorisImeService.translator()?.consume(data) == true) {
+            if (data.type == KeyType.CHARACTER && activeState.inputShiftState != InputShiftState.CAPS_LOCK &&
+                !inputEventDispatcher.isPressed(KeyCode.SHIFT)) activeState.inputShiftState = InputShiftState.UNSHIFTED
+            return@batchEdit
+        }
         when (data.code) {
             KeyCode.ARROW_DOWN,
             KeyCode.ARROW_LEFT,

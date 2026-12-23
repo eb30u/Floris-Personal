@@ -121,14 +121,16 @@ class TextKey(override val data: AbstractKeyData) : Key(data) {
             isEnabled = evaluator.evaluateEnabled(computed)
             isVisible = true
 
+            val compactDelete = keyboardMode == KeyboardMode.CHARACTERS &&
+                evaluator.subtype.layoutMap.characters.componentId == "persian"
             flayShrink = when (keyboardMode) {
                 KeyboardMode.NUMERIC,
                 KeyboardMode.NUMERIC_ADVANCED,
                 KeyboardMode.PHONE,
                 KeyboardMode.PHONE2 -> 1.0f
                 else -> when (computed.code) {
-                    KeyCode.SHIFT,
-                    KeyCode.DELETE -> 1.5f
+                    KeyCode.SHIFT -> 1.5f
+                    KeyCode.DELETE -> if (compactDelete) 1f else 1.5f
                     KeyCode.VIEW_CHARACTERS,
                     KeyCode.VIEW_SYMBOLS,
                     KeyCode.VIEW_SYMBOLS2,
@@ -159,12 +161,12 @@ class TextKey(override val data: AbstractKeyData) : Key(data) {
                     else -> 1.56f
                 }
                 else -> when (computed.code) {
-                    KeyCode.SHIFT,
-                    KeyCode.DELETE -> 1.56f
+                    KeyCode.SHIFT -> 1.5f
+                    KeyCode.DELETE -> if (compactDelete) 1f else 1.5f
                     KeyCode.VIEW_CHARACTERS,
                     KeyCode.VIEW_SYMBOLS,
                     KeyCode.VIEW_SYMBOLS2,
-                    KeyCode.ENTER -> 1.56f
+                    KeyCode.ENTER -> 1.5f
                     else -> 1.00f
                 }
             }
@@ -184,7 +186,25 @@ class TextKey(override val data: AbstractKeyData) : Key(data) {
         extendedPopups: PopupMapping?,
         extendedPopupsDefault: PopupMapping?
     ) {
-        val symbolHint = computedSymbolHint
+        // Keep the printed shortcut and its long-press action together.
+        val layout = evaluator.subtype.layoutMap
+        val shortcut = when {
+            evaluator.keyboard.mode != KeyboardMode.CHARACTERS -> null
+            layout.characters.componentId == "qwerty" && layout.symbols.componentId == "western" &&
+                evaluator.subtype.primaryLocale.language == "en" && (keyCode == 'f'.code || keyCode == 'F'.code) -> '_'
+            layout.characters.componentId == "persian" && layout.symbols.componentId == "persian" ->
+                when (keyCode) {
+                    'ب'.code -> '_'
+                    'ک'.code -> '′'
+                    'گ'.code -> '~'
+                    'ظ'.code -> '`'
+                    'و'.code -> '\\'
+                    'چ'.code -> '٪'
+                    else -> null
+                }
+            else -> null
+        }
+        val symbolHint = shortcut?.let { TextKeyData(code = it.code, label = it.toString()) } ?: computedSymbolHint
         if (symbolHint != null) {
             val evaluatedSymbolHint = symbolHint.compute(evaluator)
             if (symbolHint.code != keyCode) {

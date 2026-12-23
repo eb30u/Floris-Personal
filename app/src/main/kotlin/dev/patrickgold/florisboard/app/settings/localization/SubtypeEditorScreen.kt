@@ -489,13 +489,32 @@ fun SubtypeEditorScreen(id: Long?) = FlorisScreen {
             ) {
                 Column {
                     HorizontalDivider()
+                    var filter by remember { mutableStateOf("") }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        label = { Text(stringRes(R.string.settings__localization__subtype_search_locale_placeholder)) },
+                        singleLine = true,
+                    )
+                    val matches = subtypePresets.filter { preset ->
+                        val locale = preset.locale
+                        listOf(locale.displayName(), locale.displayName(locale),
+                            locale.displayName(FlorisLocale.ENGLISH), locale.languageTag(),
+                            preset.preferred.characters.componentId).any { it.contains(filter.trim(), ignoreCase = true) }
+                    }
                     val lazyListState = rememberLazyListState()
+                    androidx.compose.runtime.LaunchedEffect(filter) { lazyListState.scrollToItem(0) }
                     LazyColumn(
                         modifier = Modifier
                             .florisScrollbar(lazyListState, isVertical = true).weight(1f),
                         state = lazyListState,
                     ) {
-                        items(subtypePresets) { subtypePreset ->
+                        if (matches.isEmpty()) {
+                            item { Text(stringRes(R.string.settings__localization__subtype_search_locale_not_found,
+                                "search_term" to filter), Modifier.padding(16.dp)) }
+                        }
+                        items(matches) { subtypePreset ->
                             JetPrefListItem(
                                 modifier = Modifier.clickable {
                                     subtypeEditor.applySubtype(subtypePreset.toSubtype())

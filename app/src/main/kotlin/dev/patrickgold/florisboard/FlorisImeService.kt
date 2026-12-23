@@ -229,27 +229,15 @@ class FlorisImeService : LifecycleInputMethodService() {
             return false
         }
 
+        internal fun translator() = FlorisImeServiceReference.get()?.translation
+        internal fun speechController() = FlorisImeServiceReference.get()?.speechInput
+
         fun switchToVoiceInputMethod(): Boolean {
             val ims = FlorisImeServiceReference.get() ?: return false
-            val imm = ims.systemServiceOrNull(InputMethodManager::class) ?: return false
-            val list: List<InputMethodInfo> = imm.enabledInputMethodList
-            for (el in list) {
-                for (i in 0 until el.subtypeCount) {
-                    if (el.getSubtypeAt(i).mode != "voice") continue
-                    if (AndroidVersion.ATLEAST_API28_P) {
-                        ims.switchInputMethod(el.id, el.getSubtypeAt(i))
-                        return true
-                    } else {
-                        ims.window.window?.let { window ->
-                            @Suppress("DEPRECATION")
-                            imm.setInputMethod(window.attributes.token, el.id)
-                            return true
-                        }
-                    }
-                }
+            if (android.os.Looper.myLooper() != ims.mainLooper) {
+                return android.os.Handler(ims.mainLooper).post { switchToVoiceInputMethod() }
             }
-            ims.showShortToastSync("Failed to find voice IME, do you have one installed?")
-            return false
+            return ims.speechInput.open()
         }
     }
 
@@ -260,6 +248,10 @@ class FlorisImeService : LifecycleInputMethodService() {
     private val subtypeManager by subtypeManager()
     private val themeManager by themeManager()
 
+    private val speechInput = SpeechInput(this)
+    private val translation = InlineTranslation(this, speechInput)
+    internal val speechLocale get() = subtypeManager.activeSubtype.primaryLocale.languageTag()
+    internal val speechPrivateMode get() = activeState.isIncognitoMode
     private val activeState get() = keyboardManager.activeState
     private var inputWindowView by mutableStateOf<View?>(null)
     private var inputViewSize by mutableStateOf(IntSize.Zero)
@@ -340,6 +332,8 @@ class FlorisImeService : LifecycleInputMethodService() {
     }
 
     override fun onDestroy() {
+        translation.close()
+        speechInput.cancel()
         super.onDestroy()
         unregisterReceiver(wallpaperChangeReceiver)
         FlorisImeServiceReference = WeakReference(null)
@@ -347,6 +341,8 @@ class FlorisImeService : LifecycleInputMethodService() {
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        translation.close()
+        speechInput.cancel()
         flogInfo { "restarting=$restarting info=${info?.debugSummarize()}" }
         super.onStartInput(info, restarting)
         if (info == null) return
@@ -396,12 +392,16 @@ class FlorisImeService : LifecycleInputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        translation.close()
+        speechInput.cancel()
         flogInfo { "finishing=$finishingInput" }
         super.onFinishInputView(finishingInput)
         editorInstance.handleFinishInputView()
     }
 
     override fun onFinishInput() {
+        translation.close()
+        speechInput.cancel()
         flogInfo { "(no args)" }
         super.onFinishInput()
         editorInstance.handleFinishInput()
@@ -421,6 +421,8 @@ class FlorisImeService : LifecycleInputMethodService() {
     }
 
     override fun onWindowHidden() {
+        translation.close()
+        speechInput.cancel()
         super.onWindowHidden()
         if (!isWindowShown) {
             flogWarning(LogTopic.IMS_EVENTS) { "Ignoring (is already hidden)" }

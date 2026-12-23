@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import dev.patrickgold.florisboard.editorInstance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
@@ -67,7 +68,10 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
     val nlpManager by context.nlpManager()
     val subtypeManager by context.subtypeManager()
 
-    val displayMode by prefs.suggestion.displayMode.observeAsState()
+    val configuredMode by prefs.suggestion.displayMode.observeAsState()
+    val displayMode = if (dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.isCloud) {
+        CandidatesDisplayMode.CLASSIC
+    } else configuredMode
     val candidates by nlpManager.activeCandidatesFlow.collectAsState()
 
     SnyggRow(
@@ -83,6 +87,21 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
             Arrangement.Center
         },
     ) {
+        if (candidates.isEmpty() && dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.isCloud) {
+            val editor by context.editorInstance()
+            val content by editor.activeContentFlow.collectAsState()
+            val state by keyboardManager.activeState.collectAsState()
+            if (!state.isIncognitoMode && state.keyVariation != dev.patrickgold.florisboard.ime.text.key.KeyVariation.PASSWORD) {
+                val word = content.composingText.take(32)
+                if (word.isNotBlank()) {
+                    SnyggText(
+                        elementName = FlorisImeUi.SmartbarCandidateWord.elementName,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        text = word,
+                    )
+                }
+            }
+        }
         if (candidates.isNotEmpty()) {
             val candidateModifier = if (candidates.size == 1) {
                 Modifier

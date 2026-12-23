@@ -17,6 +17,14 @@
 package dev.patrickgold.florisboard.ime.smartbar
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import dev.patrickgold.florisboard.FlorisImeService
+import dev.patrickgold.florisboard.SpeechInput
+import dev.patrickgold.florisboard.ime.theme.FlorisImeTheme
+import dev.patrickgold.florisboard.subtypeManager
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloat
@@ -91,6 +99,25 @@ private val NoAnimationTween = tween<Float>(0)
 
 @Composable
 fun Smartbar() {
+    val context = LocalContext.current
+    val manager by context.subtypeManager()
+    val subtype by manager.activeSubtypeFlow.collectAsState()
+    val persian = subtype.primaryLocale.language == "fa"
+    val controller = FlorisImeService.speechController()
+    CompositionLocalProvider(LocalLayoutDirection provides if (persian) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        val translator = FlorisImeService.translator()
+        if (translator?.visible == true) {
+            TranslationPanel(translator, persian)
+        } else if (controller != null && controller.phase != SpeechInput.Phase.Idle) {
+            VoiceRow(controller, persian)
+        } else {
+            SmartbarContent()
+        }
+    }
+}
+
+@Composable
+private fun SmartbarContent() {
     val prefs by FlorisPreferenceStore
     val smartbarEnabled by prefs.smartbar.enabled.observeAsState()
     val extendedActionsPlacement by prefs.smartbar.extendedActionsPlacement.observeAsState()
@@ -153,11 +180,16 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
     val shouldShowInlineSuggestionsUi = AndroidVersion.ATLEAST_API30_R && inlineSuggestions.isNotEmpty()
 
     val smartbarLayout by prefs.smartbar.layout.observeAsState()
-    val flipToggles by prefs.smartbar.flipToggles.observeAsState()
-    val sharedActionsExpanded by prefs.smartbar.sharedActionsExpanded.observeAsState()
+    val flipPreference by prefs.smartbar.flipToggles.observeAsState()
+    val cloud = FlorisImeTheme.isCloud
+    val flipToggles = !cloud && flipPreference
+    val autoExpanded by prefs.smartbar.sharedActionsExpanded.observeAsState()
+    val cloudMenu = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val sharedActionsExpanded = if (cloud) cloudMenu.value else autoExpanded
     val extendedActionsExpanded by prefs.smartbar.extendedActionsExpanded.observeAsState()
 
-    val shouldAnimate by prefs.smartbar.sharedActionsExpandWithAnimation.observeAsState()
+    val animatePreference by prefs.smartbar.sharedActionsExpandWithAnimation.observeAsState()
+    val shouldAnimate = cloud || animatePreference
 
     @Composable
     fun SharedActionsToggle() {
@@ -167,8 +199,10 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
                 if (/* was */ sharedActionsExpanded) {
                     keyboardManager.activeState.isActionsOverflowVisible = false
                 }
-                scope.launch {
-                    prefs.smartbar.sharedActionsExpanded.set(!sharedActionsExpanded)
+                if (cloud) {
+                    cloudMenu.value = !sharedActionsExpanded
+                } else {
+                    scope.launch { prefs.smartbar.sharedActionsExpanded.set(!sharedActionsExpanded) }
                 }
             },
             modifier = Modifier.sizeIn(maxHeight = FlorisImeSizing.smartbarHeight).aspectRatio(1f)
@@ -182,7 +216,9 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
             ) {
                 if (it) 180f else 0f
             }
-            val arrowIcon = if (flipToggles) {
+            val arrowIcon = if (cloud) {
+                Icons.Default.Apps
+            } else if (flipToggles) {
                 Icons.AutoMirrored.Default.KeyboardArrowLeft
             } else {
                 Icons.AutoMirrored.Default.KeyboardArrowRight
@@ -310,10 +346,23 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
     }
 
     SideEffect {
-        if (!shouldAnimate) {
+        if (!animatePreference) {
             scope.launch {
                 prefs.smartbar.sharedActionsExpandWithAnimation.set(true)
             }
+        }
+    }
+
+    if (cloud &&
+        smartbarLayout == SmartbarLayout.SUGGESTIONS_ACTIONS_SHARED &&
+        !sharedActionsExpanded && !shouldShowInlineSuggestionsUi
+    ) {
+        val candidates by nlpManager.activeCandidatesFlow.collectAsState()
+        if (candidates.isEmpty()) {
+            CloudToolbar(modifier, onMenu = { cloudMenu.value = true }, onClipboard = {
+                keyboardManager.activeState.imeUiMode = dev.patrickgold.florisboard.ime.ImeUiMode.CLIPBOARD
+            })
+            return
         }
     }
 

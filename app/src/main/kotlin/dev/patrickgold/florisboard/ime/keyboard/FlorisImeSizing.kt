@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import dev.patrickgold.florisboard.themeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,6 +80,7 @@ object FlorisImeSizing {
 
     @Composable
     fun smartbarUiHeight(): Dp {
+        if (dev.patrickgold.florisboard.FlorisImeService.translator()?.visible == true) return smartbarHeight * 3
         val prefs by FlorisPreferenceStore
         val smartbarEnabled by prefs.smartbar.enabled.observeAsState()
         val smartbarLayout by prefs.smartbar.layout.observeAsState()
@@ -127,7 +129,10 @@ fun ProvideKeyboardRowBaseHeight(content: @Composable () -> Unit) {
     } else {
         0
     }
-    val baseRowHeight = remember(
+    val themeManager by LocalContext.current.themeManager()
+    val theme by themeManager.activeThemeInfo.collectAsState()
+    val darkCloud = theme.config.id == "cloud_dark"
+    val rowHeight = remember(
         configuration, resources, heightFactorPortrait, heightFactorLandscape,
         oneHandedMode, oneHandedModeScaleFactor, systemBarHeights,
     ) {
@@ -136,7 +141,8 @@ fun ProvideKeyboardRowBaseHeight(content: @Composable () -> Unit) {
             else -> heightFactorPortrait * (if (oneHandedMode) oneHandedModeScaleFactor else 1f)
         }
     }
-    val smartbarHeight = baseRowHeight * 0.753f
+    val baseRowHeight = if (darkCloud) rowHeight * .97f else rowHeight
+    val smartbarHeight = baseRowHeight * if (darkCloud) .91f else .753f
 
     SideEffect {
         FlorisImeSizing.Static.keyboardRowBaseHeightPx = baseRowHeight.toInt()

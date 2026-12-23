@@ -71,6 +71,18 @@ data class Subtype(
             popupMapping = extCorePopupMapping("en"),
             layoutMap = SubtypeLayoutMap(characters = extCoreLayout("qwerty")),
         )
+        val PERSIAN = DEFAULT.copy(
+            id = 2L,
+            primaryLocale = FlorisLocale.from("fa", "IR"),
+            currencySet = extCoreCurrencySet("rial"),
+            popupMapping = extCorePopupMapping("fa"),
+            layoutMap = SubtypeLayoutMap(
+                characters = extCoreLayout("persian"),
+                symbols = extCoreLayout("persian"),
+                symbols2 = extCoreLayout("persian"),
+                numericRow = extCoreLayout("persian"),
+            ),
+        )
     }
 
     /**

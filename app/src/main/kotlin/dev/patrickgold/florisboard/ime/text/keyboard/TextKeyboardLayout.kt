@@ -54,6 +54,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.toSize
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
@@ -121,6 +127,7 @@ fun TextKeyboardLayout(
 
     val controller = remember { TextKeyboardLayoutController(context) }.also {
         it.keyboard = keyboard
+        it.cloudEmojiShortcut = dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.config.id == "cloud_dark"
         if (glideEnabled && !isPreview && keyboard.mode == KeyboardMode.CHARACTERS) {
             val keys = keyboard.keys().asSequence().toList()
             glideTypingManager.setLayout(keys)
@@ -319,6 +326,12 @@ private fun TextKeyButton(
         FlorisImeUi.Attr.Mode to evaluator.keyboard.mode.toString(),
         FlorisImeUi.Attr.ShiftState to evaluator.state.inputShiftState.toString(),
     )
+    val cloud = dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.isCloud
+    val persian = evaluator.subtype.primaryLocale.language == "fa"
+    val darkCloud = cloud && dev.patrickgold.florisboard.ime.theme.FlorisImeTheme.config.isNightTheme
+    val code = key.computedData.code
+    val comma = darkCloud && (code == 44 || code == 1548)
+    val joinControl = darkCloud && code == 8204
     val selector = when {
         !key.isEnabled -> SnyggSelector.DISABLED
         key.isPressed -> SnyggSelector.PRESSED
@@ -336,25 +349,54 @@ private fun TextKeyButton(
             .absoluteOffset { key.visibleBounds.topLeft.toIntOffset() },
     ) {
         val isTelPadKey = key.computedData.type == KeyType.NUMERIC && evaluator.keyboard.mode == KeyboardMode.PHONE
-        key.label?.let { label ->
-            var customLabel = label
+        if (joinControl) {
+            Canvas(Modifier.align(Alignment.Center).requiredSize(25.dp)) {
+                val ink = Color(0xFFE7E7EA)
+                val w = this.size.width
+                for (i in 0..3) {
+                    val y = w * (.05f + .24f * i)
+                    drawLine(ink, Offset(w/2, y), Offset(w/2, y + w*.15f), w*.07f)
+                }
+                for (x in listOf(0f, w)) {
+                    val base = if (x == 0f) w*.21f else w*.79f
+                    drawPath(Path().apply {
+                        moveTo(x, w*.5f)
+                        lineTo(base, w*.29f)
+                        lineTo(base, w*.71f)
+                        close()
+                    }, ink)
+                }
+            }
+        }
+        if (comma) {
+            Icon(Icons.Outlined.SentimentSatisfied, null,
+                Modifier.align(BiasAlignment(0f, -.55f)).requiredSize(14.dp), tint = Color(0xFFDCE6FB))
+        }
+        key.label?.takeUnless { joinControl }?.let { label ->
+            var customLabel = if (cloud && persian && code == KeyCode.VIEW_SYMBOLS) "\u200E؟۳۲۱" else label
             if (key.computedData.code == KeyCode.SPACE) {
                 val prefs by FlorisPreferenceStore
                 val spaceBarMode by prefs.keyboard.spaceBarMode.observeAsState()
                 when (spaceBarMode) {
                     SpaceBarMode.NOTHING -> return@let
-                    SpaceBarMode.CURRENT_LANGUAGE -> {}
+                    SpaceBarMode.CURRENT_LANGUAGE -> if (cloud) {
+                        customLabel = when (evaluator.subtype.primaryLocale.language) {
+                            "fa" -> "فارسی"
+                            "en" -> "English"
+                            else -> label
+                        }
+                    }
                     SpaceBarMode.SPACE_BAR_KEY -> customLabel = "␣"
                 }
             }
             SnyggText(
                 modifier = Modifier
                     .wrapContentSize()
-                    .align(if (isTelPadKey) BiasAlignment(-0.5f, 0f) else Alignment.Center),
+                    .align(if (comma) BiasAlignment(0f, .85f) else if (isTelPadKey) BiasAlignment(-0.5f, 0f) else Alignment.Center),
                 text = customLabel,
             )
         }
-        key.hintedLabel?.let { hintedLabel ->
+        key.hintedLabel?.takeIf { !comma && !joinControl && (!cloud || darkCloud || isTelPadKey || it.all(Char::isDigit)) }?.let { hintedLabel ->
             SnyggText(
                 elementName = FlorisImeUi.KeyHint.elementName,
                 attributes = attributes,
@@ -365,9 +407,31 @@ private fun TextKeyButton(
                 text = hintedLabel,
             )
         }
-        key.foregroundImageVector?.let { imageVector ->
-            SnyggIcon(
-                modifier = Modifier.align(Alignment.Center),
+        key.foregroundImageVector?.takeUnless { joinControl }?.let { imageVector ->
+            if (darkCloud && code == KeyCode.SHIFT) {
+                val shifted = evaluator.state.inputShiftState != dev.patrickgold.florisboard.ime.input.InputShiftState.UNSHIFTED
+                Canvas(Modifier.align(Alignment.Center).requiredSize(24.dp)) {
+                    val w = this.size.width
+                    val arrow = Path().apply {
+                        moveTo(.5f*w, .08f*w)
+                        lineTo(.94f*w, .54f*w)
+                        lineTo(.71f*w, .54f*w)
+                        lineTo(.71f*w, .91f*w)
+                        lineTo(.29f*w, .91f*w)
+                        lineTo(.29f*w, .54f*w)
+                        lineTo(.06f*w, .54f*w)
+                        close()
+                    }
+                    val ink = Color(0xFFDCE6FB)
+                    if (shifted) drawPath(arrow, if (evaluator.state.inputShiftState ==
+                        dev.patrickgold.florisboard.ime.input.InputShiftState.CAPS_LOCK) Color(0xFFAECBFF) else ink)
+                    drawPath(arrow, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = w*.08f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+            } else SnyggIcon(
+                modifier = Modifier.align(Alignment.Center)
+                    .then(if (darkCloud && (code == KeyCode.DELETE || code == KeyCode.ENTER)) Modifier.requiredSize(28.dp) else Modifier)
+                    .scale(if (cloud && persian && code == KeyCode.DELETE) -1f else 1f, 1f),
                 imageVector = imageVector,
                 contentDescription = null,
             )
@@ -395,6 +459,7 @@ private class TextKeyboardLayoutController(
     private val inputFeedbackController get() = FlorisImeService.inputFeedbackController()
     private val keyHintConfiguration = prefs.keyboard.keyHintConfiguration()
     private val pointerMap: PointerMap<TouchPointer> = PointerMap { TouchPointer() }
+    var cloudEmojiShortcut = false
     lateinit var popupUiController: PopupUiController
 
     private var initSelectionStart: Int = 0
@@ -582,7 +647,10 @@ private class TextKeyboardLayoutController(
                             true
                         }
                         else -> {
-                            if (popupUiController.isSuitableForPopups(key) && key.computedPopups.getPopupKeys(
+                            if (cloudEmojiShortcut && key.computedData.code in listOf(44, 1548)) {
+                                inputEventDispatcher.sendDownUp(TextKeyData.IME_UI_MODE_MEDIA)
+                                true
+                            } else if (popupUiController.isSuitableForPopups(key) && key.computedPopups.getPopupKeys(
                                     keyHintConfiguration
                                 ).isNotEmpty()
                             ) {

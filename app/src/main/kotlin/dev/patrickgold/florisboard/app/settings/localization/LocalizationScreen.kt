@@ -98,6 +98,12 @@ fun LocalizationScreen() = FlorisScreen {
     }
 
     content {
+        Text(
+            text = stringRes(R.string.personal_switch),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+        )
         ListPreference(
             prefs.localization.displayLanguageNamesIn,
             title = stringRes(R.string.settings__localization__display_language_names_in__label),

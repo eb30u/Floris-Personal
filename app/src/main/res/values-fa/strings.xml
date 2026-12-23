@@ -65,12 +65,12 @@
     <string name="settings__home__title" comment="Title of the Home screen">خوش آمدید به {app_name}</string>
     <string name="settings__home__ime_not_enabled" comment="Error message shown in Home fragment when FlorisBoard is not enabled in the system">فلوریس بورد در سیستم به عنوان روش ورودی فعلا نیست و به این علت به عنوان روش ورودی قابل انتخاب نیست. برای حل این مشکل اینجا کلیک کنید.</string>
     <string name="settings__home__ime_not_selected" comment="Warning message shown in Home fragment when FlorisBoard is not selected as the default keyboard">فلوریس بود به عنوان روش ورودی پیش فرض انتخاب نشده. برای حل این مشکل اینجا کلیک کنید.</string>
-    <string name="settings__localization__title" comment="Title of languages and Layout screen">زبان ها &amp; چیدمان ها</string>
+    <string name="settings__localization__title" comment="Title of languages and Layout screen">زبان‌ها و چیدمان‌ها</string>
     <string name="settings__localization__display_language_names_in__label" comment="Label of Display language names in preference">نام زبان ها را به این صورت نمایش بده</string>
-    <string name="settings__localization__group_subtypes__label" comment="Label of subtypes group">زیرنوع ها</string>
-    <string name="settings__localization__subtype_add_title" comment="Title of subtype dialog when adding a new subtype">افزودن زیر-نوعی</string>
+    <string name="settings__localization__group_subtypes__label" comment="Label of subtypes group">زبان‌های تایپ</string>
+    <string name="settings__localization__subtype_add_title" comment="Title of subtype dialog when adding a new subtype">افزودن زبان</string>
     <string name="settings__localization__language_pack_title" comment="Title of the language pack manager screen for managing installed and custom language packs">مدیریت پک های نصب شده زبان</string>
-    <string name="settings__localization__subtype_edit_title" comment="Title of subtype dialog when editing an existing subtype">ویرایش زیر-نوعی</string>
+    <string name="settings__localization__subtype_edit_title" comment="Title of subtype dialog when editing an existing subtype">ویرایش چیدمان</string>
     <string name="settings__localization__subtype_locale" comment="Label for locale dropdown in subtype dialog">زبان اصلی</string>
     <string name="settings__localization__subtype_popup_mapping" comment="Label for popup mapping dropdown in subtype screen">چینش پاپ آپ ها</string>
     <string name="settings__localization__subtype_characters_layout" comment="Label for layout dropdown in subtype dialog">چیدمان کاراکتر ها</string>
@@ -90,7 +90,7 @@
     <string name="settings__localization__subtype_summary" comment="Subtype summary">{characters_name} / {symbols_name} / {currency_set_name}</string>
     <string name="settings__localization__suggested_subtype_presets" comment="Suggested presets title">زیرنوع های پیش تنظیم شده پیشنهادی</string>
     <string name="settings__localization__suggested_subtype_presets_none_found" comment="Suggested presets none found">هیچ چیز از پیش تنظیم پیشنهادیی وجود ندارد. از دکمه های زیر برای دیدن همه زیرنوع های پیش تنظیم شده استفاده کنید.</string>
-    <string name="settings__localization__subtype_presets" comment="Subtype presets dialog title">زیرنوع های پیش تنظیم شده</string>
+    <string name="settings__localization__subtype_presets" comment="Subtype presets dialog title">انتخاب چیدمان کیبورد</string>
     <string name="settings__localization__subtype_presets_view_all" comment="View all presets button">نمایش همه</string>
     <string name="settings__localization__subtype_no_subtypes_configured_warning" comment="Warning message that no subtype has been defined">به نظر میرسد که هیچگونه زیرگروه دیگری را انتخاب نکرده اید. به همین علت زیرگروه English/QWERTY استفاده خواهد شد!</string>
     <string name="settings__localization__subtype_error_already_exists" comment="Error message shown in subtype dialog when a subtype to add already exists">این زیرنوع درحال حاضر وجود دارد!</string>
@@ -354,4 +354,5 @@
     <string name="enum__utility_key_action__dynamic_switch_language_emojis" comment="Enum value label">متغیر: تغییر به شکلک‌ها / تغییر زبان</string>
     <!-- Unit strings (symbols) -->
     <!-- Unit strings (written words) -->
+    <string name="action__save">ذخیره</string>
 </resources>
