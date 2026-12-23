@@ -61,3 +61,15 @@ debug/
 target/
 **/*.rs.bk
 *.pdb
+
+# Local Android builds and credentials
+*.apk
+*.aab
+*.keystore
+.env
+.env.*
+*.pem
+*.p12
+secrets.properties
+
+.kotlin/

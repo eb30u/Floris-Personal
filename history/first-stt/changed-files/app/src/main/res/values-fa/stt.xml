@@ -1,0 +1,25 @@
+<resources>
+    <string name="stt_title">تایپ صوتی با API</string>
+    <string name="stt_notice">فقط صدایی که ارسال آن را تأیید می‌کنید به سرور انتخابی می‌رود. از سرویس HTTPS مطمئن و سازگار با تبدیل گفتار به متن OpenAI استفاده کنید.</string>
+    <string name="stt_external">استفاده از ورودی صوتی اندروید</string>
+    <string name="stt_add">افزودن حساب یا مدل</string>
+    <string name="stt_name">نام دلخواه حساب یا مدل</string>
+    <string name="stt_url">آدرس پایه یا آدرس کامل تبدیل گفتار</string>
+    <string name="stt_model">شناسهٔ مدل</string>
+    <string name="stt_key">کلید API</string>
+    <string name="stt_save">ذخیره و فعال‌سازی</string>
+    <string name="stt_delete">حذف حساب</string>
+    <string name="stt_invalid">همهٔ فیلدها، آدرس HTTPS و تکراری نبودن نام را بررسی کنید.</string>
+    <string name="stt_storage">دسترسی به حساب‌های رمزگذاری‌شده ممکن نشد.</string>
+    <string name="stt_permission">اجازهٔ دسترسی به میکروفون</string>
+    <string name="stt_record">شروع ضبط</string>
+    <string name="stt_recording">در حال ضبط تا سقف ۲ دقیقه</string>
+    <string name="stt_send">توقف و ارسال</string>
+    <string name="stt_wait">در حال تبدیل صدا به متن…</string>
+    <string name="stt_failed">تبدیل صدا ناموفق بود. اتصال، آدرس، مدل و کلید را بررسی کنید.</string>
+    <string name="stt_mic">ضبط انجام نشد. دسترسی میکروفون را بررسی و دوباره تلاش کنید.</string>
+    <string name="stt_blocked">در حالت ناشناس و فیلدهای رمز عبور، تایپ صوتی آنلاین غیرفعال است.</string>
+    <string name="stt_limit">ضبط پس از دو دقیقه متوقف شد. صدا را ارسال می‌کنید؟</string>
+    <string name="stt_send_now">ارسال</string>
+    <string name="stt_saved_key">ذخیره شده، با تغییر آدرس دوباره وارد کنید</string>
+</resources>

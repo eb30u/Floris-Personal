@@ -1,0 +1,672 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 21c69f8..587fbfc 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -2,6 +2,9 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools">
+ 
++    <uses-permission android:name="android.permission.INTERNET"/>
++    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
++
+     <!-- Permission needed to vibrate if the user has key press vibration enabled -->
+     <uses-permission android:name="android.permission.VIBRATE"/>
+ 
+@@ -62,6 +65,9 @@
+             <meta-data android:name="android.view.textservice.scs" android:resource="@xml/spellchecker"/>
+         </service>
+ 
++        <activity android:name=".SpeechSettingsActivity" android:exported="false"
++            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
++
+         <!-- Main App Activity -->
+         <activity
+             android:name="dev.patrickgold.florisboard.app.FlorisAppActivity"
+diff --git a/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt b/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt
+index b137636..fc70b3d 100644
+--- a/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt
++++ b/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt
+@@ -131,7 +131,8 @@ class FlorisImeService : LifecycleInputMethodService() {
+ 
+         fun switchToVoiceInputMethod(): Boolean {
+             val ims = FlorisImeServiceReference.get() ?: return false
+-            return ims.switchToVoiceInputMethod()
++            android.os.Handler(ims.mainLooper).post { ims.switchToVoiceInputMethod() }
++            return true
+         }
+ 
+         fun showImePicker(): Boolean {
+@@ -228,6 +229,7 @@ class FlorisImeService : LifecycleInputMethodService() {
+      * @return true if the switch was successful
+      */
+     fun switchToVoiceInputMethod(): Boolean {
++        if (speechInput.open()) return true
+         val imm = systemServiceOrNull(InputMethodManager::class) ?: return false
+         val list: List<InputMethodInfo> = imm.enabledInputMethodList
+         for (el in list) {
+@@ -256,6 +258,7 @@ class FlorisImeService : LifecycleInputMethodService() {
+     private val prefs by FlorisPreferenceStore
+     private val appContext = inferFlorisApplication()
+     val storageController = appContext.storageController
++    private val speechInput = SpeechInput(this)
+     val imeController = appContext.imeController
+     val themeController = appContext.themeController
+ 
+@@ -349,12 +352,14 @@ class FlorisImeService : LifecycleInputMethodService() {
+     }
+ 
+     override fun onDestroy() {
++        speechInput.cancel()
+         super.onDestroy()
+         unregisterReceiver(wallpaperChangeReceiver)
+         FlorisImeServiceReference = WeakReference(null)
+     }
+ 
+     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
++        speechInput.cancel()
+         flogInfo { "info=${info?.debugSummarize()} restarting=$restarting" }
+         super.onStartInput(info, restarting)
+         if (info == null) return
+@@ -394,6 +399,7 @@ class FlorisImeService : LifecycleInputMethodService() {
+     }
+ 
+     override fun onFinishInputView(finishingInput: Boolean) {
++        speechInput.cancel()
+         flogInfo { "finishing=$finishingInput" }
+         super.onFinishInputView(finishingInput)
+         currentInputConnection?.requestCursorUpdates(0)
+@@ -403,6 +409,7 @@ class FlorisImeService : LifecycleInputMethodService() {
+     }
+ 
+     override fun onFinishInput() {
++        speechInput.cancel()
+         flogInfo { "(no args)" }
+         super.onFinishInput()
+         NlpInlineAutofill.clearInlineSuggestions()
+@@ -418,6 +425,7 @@ class FlorisImeService : LifecycleInputMethodService() {
+     }
+ 
+     override fun onWindowHidden() {
++        speechInput.cancel()
+         super.onWindowHidden()
+         if (windowController.onWindowHidden()) {
+             flogInfo(LogTopic.IMS_EVENTS)
+diff --git a/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechInput.kt b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechInput.kt
+new file mode 100644
+index 0000000..4997b21
+--- /dev/null
++++ b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechInput.kt
+@@ -0,0 +1,198 @@
++package dev.patrickgold.florisboard
++
++import android.Manifest
++import android.app.AlertDialog
++import android.content.Intent
++import android.content.pm.PackageManager
++import android.media.MediaRecorder
++import android.os.UserManager
++import android.text.InputType
++import android.view.WindowManager
++import android.widget.Toast
++import androidx.lifecycle.lifecycleScope
++import kotlinx.coroutines.*
++import java.io.File
++import java.io.RandomAccessFile
++import java.net.URI
++
++internal class SpeechInput(private val ime: FlorisImeService) {
++    private val timer = android.os.Handler(android.os.Looper.getMainLooper())
++    private var dialog: AlertDialog? = null
++    private var recorder: MediaRecorder? = null
++    private var audio: RandomAccessFile? = null
++    private var job: Job? = null
++    private var request: SpeechRequest? = null
++
++    private fun warn(id: Int, extra: String = "") {
++        Toast.makeText(ime, ime.getString(id) + extra, Toast.LENGTH_LONG).show()
++    }
++
++    private fun blocked(): Boolean {
++        val type = ime.currentInputEditorInfo?.inputType ?: return true
++        val variation = type and InputType.TYPE_MASK_VARIATION
++        return ime.imeController.snapshotState().flags.isIncognitoMode ||
++            when (type and InputType.TYPE_MASK_CLASS) {
++                InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
++                InputType.TYPE_CLASS_TEXT -> variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
++                    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
++                else -> false
++            }
++    }
++
++    fun open(): Boolean {
++        if (ime.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return false
++        val profiles = runCatching { SpeechProfiles(ime) }.getOrElse {
++            warn(R.string.stt_storage)
++            return true
++        }
++        val profile = profiles.get(profiles.active) ?: return false
++        if (blocked()) {
++            warn(R.string.stt_blocked)
++            return true
++        }
++        if (ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
++            ime.startActivity(Intent(ime, SpeechSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++            return true
++        }
++        cancel()
++        val token = ime.window.window?.decorView?.windowToken ?: return true
++        val sheet = AlertDialog.Builder(ime, android.R.style.Theme_Material_Light_Dialog_Alert)
++            .setTitle(profile.name + " · " + profile.model)
++            .setMessage(URI(profile.url).host)
++            .setPositiveButton(R.string.stt_record, null)
++            .setNegativeButton(android.R.string.cancel) { _, _ -> cancel() }
++            .setOnCancelListener { cancel() }.create()
++        dialog = sheet
++        sheet.window?.apply {
++            attributes = attributes.apply {
++                this.token = token
++                type = WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
++            }
++            addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
++        }
++        try {
++            sheet.show()
++        } catch (_: WindowManager.BadTokenException) {
++            cancel()
++            warn(R.string.stt_mic)
++            return true
++        }
++        val action = sheet.getButton(AlertDialog.BUTTON_POSITIVE)
++        action.setOnClickListener {
++            try {
++                if (blocked() || dialog !== sheet) {
++                    cancel()
++                    return@setOnClickListener
++                }
++                if (audio == null) {
++                    start()
++                    action.setText(R.string.stt_send)
++                    sheet.setMessage(ime.getString(R.string.stt_recording) + " · " + URI(profile.url).host)
++                } else {
++                    action.isEnabled = false
++                    timer.removeCallbacksAndMessages(null)
++                    recorder?.stop()
++                    recorder?.release()
++                    recorder = null
++                    val file = checkNotNull(audio)
++                    file.seek(0)
++                    val bytes = ByteArray(file.length().toInt())
++                    file.readFully(bytes)
++                    file.close()
++                    audio = null
++                    sheet.setMessage(ime.getString(R.string.stt_wait))
++                    send(profile, bytes, sheet)
++                }
++            } catch (_: Exception) {
++                cancel()
++                warn(R.string.stt_mic)
++            }
++        }
++        return true
++    }
++
++    @Suppress("DEPRECATION")
++    private fun start() {
++        val path = File.createTempFile("voice", ".m4a", ime.cacheDir)
++        val file = RandomAccessFile(path, "rw")
++        audio = file
++        // Keep only the open descriptor, including if the IME process dies.
++        check(path.delete())
++        val mic = MediaRecorder()
++        recorder = mic
++        mic.setAudioSource(MediaRecorder.AudioSource.MIC)
++        mic.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
++        mic.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
++        mic.setAudioSamplingRate(44100)
++        mic.setAudioEncodingBitRate(64000)
++        mic.setOutputFile(file.fd)
++        mic.setMaxDuration(125000)
++        mic.setOnInfoListener { source, what, _ ->
++            if (source === recorder && what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
++                cancel()
++                warn(R.string.stt_mic)
++            }
++        }
++        mic.setOnErrorListener { source, _, _ ->
++            if (source === recorder) {
++                cancel()
++                warn(R.string.stt_mic)
++            }
++        }
++        mic.prepare()
++        mic.start()
++        timer.postDelayed({
++            if (recorder === mic) {
++                try {
++                    mic.stop()
++                    mic.release()
++                    recorder = null
++                    dialog?.setMessage(ime.getString(R.string.stt_limit))
++                    dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.setText(R.string.stt_send_now)
++                } catch (_: Exception) {
++                    cancel()
++                    warn(R.string.stt_mic)
++                }
++            }
++        }, 120000L)
++    }
++
++    private fun send(profile: SpeechProfile, bytes: ByteArray, sheet: AlertDialog) {
++        val client = SpeechRequest()
++        request = client
++        val editor = ime.currentInputConnection
++        job = ime.lifecycleScope.launch {
++            try {
++                val text = withContext(Dispatchers.IO) { client.transcribe(profile, bytes) }
++                if (dialog === sheet && !blocked() && editor != null && editor === ime.currentInputConnection) {
++                    editor.finishComposingText()
++                    if (!editor.commitText(text, 1)) warn(R.string.stt_failed)
++                }
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                if (dialog === sheet) warn(R.string.stt_failed, if (e is SpeechRequest.HttpError) " (HTTP ${e.status})" else "")
++            } finally {
++                if (dialog === sheet) {
++                    job = null
++                    request = null
++                    this@SpeechInput.cancel()
++                }
++            }
++        }
++    }
++
++    fun cancel() {
++        timer.removeCallbacksAndMessages(null)
++        dialog?.dismiss()
++        dialog = null
++        job?.cancel()
++        job = null
++        request?.let { client -> ime.lifecycleScope.launch(Dispatchers.IO) { client.cancel() } }
++        request = null
++        runCatching { recorder?.release() }
++        recorder = null
++        runCatching { audio?.close() }
++        audio = null
++    }
++}
+diff --git a/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechProfiles.kt b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechProfiles.kt
+new file mode 100644
+index 0000000..bc3a69c
+--- /dev/null
++++ b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechProfiles.kt
+@@ -0,0 +1,77 @@
++package dev.patrickgold.florisboard
++
++import android.content.Context
++import android.security.keystore.KeyGenParameterSpec
++import android.security.keystore.KeyProperties
++import android.util.AtomicFile
++import org.json.JSONObject
++import java.io.File
++import java.net.URI
++import java.security.KeyStore
++import javax.crypto.Cipher
++import javax.crypto.KeyGenerator
++import javax.crypto.SecretKey
++import javax.crypto.spec.GCMParameterSpec
++
++internal data class SpeechProfile(val name: String, val url: String, val model: String, val token: String) {
++    fun endpoint(): String {
++        val uri = URI(url)
++        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
++            uri.fragment == null && uri.query == null && uri.port in -1..65535)
++        require(name.isNotBlank() && model.isNotBlank() && token.isNotBlank() &&
++            token.all { it.code in 33..126 } && model.none { it.isISOControl() })
++        val base = url.trimEnd('/')
++        return when {
++            base.endsWith("/audio/transcriptions") -> base
++            uri.path.trimEnd('/').isEmpty() -> "$base/v1/audio/transcriptions"
++            else -> "$base/audio/transcriptions"
++        }
++    }
++}
++
++internal class SpeechProfiles(context: Context) {
++    private val file = AtomicFile(File(context.noBackupFilesDir, "speech-profiles"))
++    private val alias = "floris-speech-v1"
++    private fun key(): SecretKey {
++        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
++        return store.getKey(alias, null) as? SecretKey ?: KeyGenerator
++            .getInstance("AES", "AndroidKeyStore").apply {
++                init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
++                    .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
++            }.generateKey()
++    }
++
++    private val data = if (!file.baseFile.exists()) JSONObject() else {
++        val bytes = file.readFully()
++        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
++        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
++        JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
++    }
++    private val accounts = data.optJSONObject("accounts") ?: JSONObject()
++    val names get() = accounts.keys().asSequence().sorted().toList()
++    val active get() = data.optString("active", "")
++    fun get(name: String): SpeechProfile? = accounts.optJSONObject(name)?.let {
++        SpeechProfile(name, it.getString("url"), it.getString("model"), it.getString("token"))
++    }
++
++    fun save(selected: String, profile: SpeechProfile? = null, remove: String? = null) {
++        val copy = JSONObject(accounts.toString())
++        remove?.let { copy.remove(it) }
++        profile?.let {
++            it.endpoint()
++            copy.put(it.name, JSONObject().put("url", it.url).put("model", it.model).put("token", it.token))
++        }
++        val json = JSONObject().put("active", selected).put("accounts", copy)
++        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
++        cipher.init(Cipher.ENCRYPT_MODE, key())
++        val encrypted = cipher.iv + cipher.doFinal(json.toString().toByteArray())
++        val stream = file.startWrite()
++        try {
++            stream.write(encrypted)
++            file.finishWrite(stream)
++        } catch (e: Exception) {
++            file.failWrite(stream)
++            throw e
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechRequest.kt b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechRequest.kt
+new file mode 100644
+index 0000000..3bdb72b
+--- /dev/null
++++ b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechRequest.kt
+@@ -0,0 +1,62 @@
++package dev.patrickgold.florisboard
++
++import org.json.JSONObject
++import java.net.URL
++import java.util.UUID
++import javax.net.ssl.HttpsURLConnection
++
++internal class SpeechRequest {
++    @Volatile private var connection: HttpsURLConnection? = null
++    @Volatile private var cancelled = false
++
++    fun cancel() {
++        cancelled = true
++        connection?.disconnect()
++    }
++
++    fun transcribe(profile: SpeechProfile, audio: ByteArray): String {
++        val boundary = UUID.randomUUID().toString()
++        val http = URL(profile.endpoint()).openConnection() as HttpsURLConnection
++        connection = http
++        try {
++            check(!cancelled)
++            http.instanceFollowRedirects = false
++            http.connectTimeout = 15000
++            http.readTimeout = 60000
++            http.requestMethod = "POST"
++            http.doOutput = true
++            http.setRequestProperty("Authorization", "Bearer " + profile.token)
++            http.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
++            val prefix = ("--$boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" +
++                profile.model + "\r\n--$boundary\r\n" +
++                "Content-Disposition: form-data; name=\"file\"; filename=\"voice.m4a\"\r\n" +
++                "Content-Type: audio/mp4\r\n\r\n").toByteArray()
++            val suffix = "\r\n--$boundary--\r\n".toByteArray()
++            http.setFixedLengthStreamingMode(prefix.size + audio.size + suffix.size)
++            http.outputStream.use {
++                check(!cancelled)
++                it.write(prefix)
++                it.write(audio)
++                it.write(suffix)
++            }
++            if (http.responseCode !in 200..299) throw HttpError(http.responseCode)
++            val response = http.inputStream.bufferedReader().use { reader ->
++                val buffer = CharArray(4096)
++                buildString {
++                    while (true) {
++                        val n = reader.read(buffer)
++                        if (n < 0) break
++                        require(length + n <= 1024 * 1024)
++                        append(buffer, 0, n)
++                    }
++                }
++            }
++            return (JSONObject(response).get("text") as String).trim().also { require(it.isNotEmpty()) }
++        } finally {
++            connection = null
++            http.disconnect()
++        }
++    }
++
++    class HttpError(val status: Int) : Exception()
++}
+diff --git a/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechSettingsActivity.kt b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechSettingsActivity.kt
+new file mode 100644
+index 0000000..2f54ed6
+--- /dev/null
++++ b/app/src/main/kotlin/dev/patrickgold/florisboard/SpeechSettingsActivity.kt
+@@ -0,0 +1,120 @@
++package dev.patrickgold.florisboard
++
++import android.Manifest
++import android.app.Activity
++import android.app.AlertDialog
++import android.content.pm.PackageManager
++import android.os.Bundle
++import android.text.InputType
++import android.view.View
++import android.view.WindowManager
++import android.widget.*
++
++class SpeechSettingsActivity : Activity() {
++    private lateinit var panel: LinearLayout
++    private lateinit var profiles: SpeechProfiles
++
++    override fun onCreate(state: Bundle?) {
++        super.onCreate(state)
++        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
++        panel = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            val pad = (24 * resources.displayMetrics.density).toInt()
++            setPadding(pad, pad, pad, pad)
++            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
++        }
++        setContentView(ScrollView(this).apply {
++            fitsSystemWindows = true
++            addView(panel)
++        })
++        home()
++    }
++
++    private fun message(id: Int) = Toast.makeText(this, id, Toast.LENGTH_LONG).show()
++    private fun label(value: String, size: Float = 16f) {
++        panel.addView(TextView(this).apply { text = value; textSize = size; setPadding(0, 20, 0, 16) })
++    }
++    private fun button(title: String, action: () -> Unit) {
++        panel.addView(Button(this).apply {
++            text = title
++            isAllCaps = false
++            setOnClickListener { action() }
++        })
++    }
++
++    private fun update(action: () -> Unit) {
++        runCatching { action() }.onSuccess { home() }.onFailure { message(R.string.stt_storage) }
++    }
++
++    private fun home() {
++        panel.removeAllViews()
++        label(getString(R.string.stt_title), 24f)
++        label(getString(R.string.stt_notice))
++        profiles = runCatching { SpeechProfiles(this) }.getOrElse {
++            message(R.string.stt_storage)
++            return
++        }
++        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
++            button(getString(R.string.stt_permission)) {
++                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
++            }
++        }
++        fun mark(name: String) = if (profiles.active == name) "✓  " else ""
++        button(mark("") + getString(R.string.stt_external)) { update { profiles.save("") } }
++        for (name in profiles.names) {
++            val profile = profiles.get(name) ?: continue
++            button(mark(name) + name + " · " + profile.model) { edit(profile) }
++        }
++        button(getString(R.string.stt_add)) { edit(null) }
++    }
++
++    private fun edit(old: SpeechProfile?) {
++        panel.removeAllViews()
++        label(getString(R.string.stt_title), 24f)
++        fun field(id: Int, value: String?, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
++            label(getString(id))
++            return EditText(this).apply {
++                inputType = type or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
++                isSingleLine = true
++                isSaveEnabled = false
++                if (id != R.string.stt_name) textDirection = View.TEXT_DIRECTION_LTR
++                setText(value.orEmpty())
++                panel.addView(this)
++            }
++        }
++        val name = field(R.string.stt_name, old?.name)
++        val url = field(R.string.stt_url, old?.url, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
++        url.hint = "https://example.com/v1"
++        val model = field(R.string.stt_model, old?.model)
++        val key = field(R.string.stt_key, null, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
++        key.transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
++        if (old != null) key.setHint(R.string.stt_saved_key)
++        fun EditText.value() = text.toString().trim()
++        button(getString(R.string.stt_save)) {
++            val token = key.value().ifEmpty { old?.takeIf { it.url == url.value() }?.token.orEmpty() }
++            val profile = SpeechProfile(name.value(), url.value(), model.value(), token)
++            if ((profile.name != old?.name && profile.name in profiles.names) ||
++                runCatching { profile.endpoint() }.isFailure) {
++                message(R.string.stt_invalid)
++            } else {
++                update { profiles.save(profile.name, profile, old?.name) }
++                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
++                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
++                }
++            }
++        }
++        button(getString(android.R.string.cancel)) { home() }
++        if (old != null) button(getString(R.string.stt_delete)) {
++            AlertDialog.Builder(this).setTitle(R.string.stt_delete).setMessage(old.name)
++                .setNegativeButton(android.R.string.cancel, null)
++                .setPositiveButton(android.R.string.ok) { _, _ ->
++                    update { profiles.save(profiles.active.takeUnless { it == old.name }.orEmpty(), remove = old.name) }
++                }.show()
++        }
++    }
++
++    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
++        super.onRequestPermissionsResult(code, permissions, results)
++        home()
++    }
++}
+diff --git a/app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/HomeScreen.kt b/app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/HomeScreen.kt
+index 94871f3..70e5202 100644
+--- a/app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/HomeScreen.kt
++++ b/app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/HomeScreen.kt
+@@ -16,6 +16,9 @@
+ 
+ package dev.patrickgold.florisboard.app.settings
+ 
++import android.content.Intent
++import dev.patrickgold.florisboard.SpeechSettingsActivity
++import androidx.compose.material.icons.filled.Mic
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.outlined.Assignment
+ import androidx.compose.material.icons.filled.Gesture
+@@ -71,7 +74,7 @@ fun HomeScreen() {
+             }
+ 
+             SegmentedListColumn {
+-                val count = 4
++                val count = 5
+                 Preference(
+                     shapes = ListItemDefaults.segmentedShapes(0, count),
+                     icon = Icons.Default.Language,
+@@ -96,6 +99,12 @@ fun HomeScreen() {
+                     title = stringRes(R.string.settings__smartbar__title),
+                     onClick = { navController.navigate(Routes.Settings.Smartbar) },
+                 )
++                Preference(
++                    shapes = ListItemDefaults.segmentedShapes(4, count),
++                    icon = Icons.Default.Mic,
++                    title = stringRes(R.string.stt_title),
++                    onClick = { context.startActivity(Intent(context, SpeechSettingsActivity::class.java)) },
++                )
+             }
+ 
+             SegmentedListColumn {
+diff --git a/app/src/main/res/values-fa/stt.xml b/app/src/main/res/values-fa/stt.xml
+new file mode 100644
+index 0000000..20e8458
+--- /dev/null
++++ b/app/src/main/res/values-fa/stt.xml
+@@ -0,0 +1,25 @@
++<resources>
++    <string name="stt_title">تایپ صوتی با API</string>
++    <string name="stt_notice">فقط صدایی که ارسال آن را تأیید می‌کنید به سرور انتخابی می‌رود. از سرویس HTTPS مطمئن و سازگار با تبدیل گفتار به متن OpenAI استفاده کنید.</string>
++    <string name="stt_external">استفاده از ورودی صوتی اندروید</string>
++    <string name="stt_add">افزودن حساب یا مدل</string>
++    <string name="stt_name">نام دلخواه حساب یا مدل</string>
++    <string name="stt_url">آدرس پایه یا آدرس کامل تبدیل گفتار</string>
++    <string name="stt_model">شناسهٔ مدل</string>
++    <string name="stt_key">کلید API</string>
++    <string name="stt_save">ذخیره و فعال‌سازی</string>
++    <string name="stt_delete">حذف حساب</string>
++    <string name="stt_invalid">همهٔ فیلدها، آدرس HTTPS و تکراری نبودن نام را بررسی کنید.</string>
++    <string name="stt_storage">دسترسی به حساب‌های رمزگذاری‌شده ممکن نشد.</string>
++    <string name="stt_permission">اجازهٔ دسترسی به میکروفون</string>
++    <string name="stt_record">شروع ضبط</string>
++    <string name="stt_recording">در حال ضبط تا سقف ۲ دقیقه</string>
++    <string name="stt_send">توقف و ارسال</string>
++    <string name="stt_wait">در حال تبدیل صدا به متن…</string>
++    <string name="stt_failed">تبدیل صدا ناموفق بود. اتصال، آدرس، مدل و کلید را بررسی کنید.</string>
++    <string name="stt_mic">ضبط انجام نشد. دسترسی میکروفون را بررسی و دوباره تلاش کنید.</string>
++    <string name="stt_blocked">در حالت ناشناس و فیلدهای رمز عبور، تایپ صوتی آنلاین غیرفعال است.</string>
++    <string name="stt_limit">ضبط پس از دو دقیقه متوقف شد. صدا را ارسال می‌کنید؟</string>
++    <string name="stt_send_now">ارسال</string>
++    <string name="stt_saved_key">ذخیره شده، با تغییر آدرس دوباره وارد کنید</string>
++</resources>
+diff --git a/app/src/main/res/values/stt.xml b/app/src/main/res/values/stt.xml
+new file mode 100644
+index 0000000..0a5f474
+--- /dev/null
++++ b/app/src/main/res/values/stt.xml
+@@ -0,0 +1,25 @@
++<resources>
++    <string name="stt_title">Voice typing · API</string>
++    <string name="stt_notice">Only the recording you choose to send goes to the selected server. Use a trusted HTTPS service compatible with OpenAI audio transcriptions.</string>
++    <string name="stt_external">Use Android voice input</string>
++    <string name="stt_add">Add account or model</string>
++    <string name="stt_name">Profile name</string>
++    <string name="stt_url">Base URL or full transcription URL</string>
++    <string name="stt_model">Model ID</string>
++    <string name="stt_key">API key</string>
++    <string name="stt_save">Save and activate</string>
++    <string name="stt_delete">Delete profile</string>
++    <string name="stt_invalid">Check all fields, the HTTPS address and the unique profile name.</string>
++    <string name="stt_storage">Could not access encrypted profiles.</string>
++    <string name="stt_permission">Allow microphone access</string>
++    <string name="stt_record">Start recording</string>
++    <string name="stt_recording">Recording · up to 2 minutes</string>
++    <string name="stt_send">Stop and send</string>
++    <string name="stt_wait">Transcribing…</string>
++    <string name="stt_failed">Transcription failed. Check the connection, URL, model and key.</string>
++    <string name="stt_mic">Recording failed. Check microphone access and try again.</string>
++    <string name="stt_blocked">Voice API is disabled in private and password fields.</string>
++    <string name="stt_limit">Recording stopped at two minutes. Send or cancel?</string>
++    <string name="stt_send_now">Send</string>
++    <string name="stt_saved_key">Saved · re-enter if URL changes</string>
++</resources>

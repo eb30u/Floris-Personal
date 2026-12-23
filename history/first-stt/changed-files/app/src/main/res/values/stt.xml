@@ -1,0 +1,25 @@
+<resources>
+    <string name="stt_title">Voice typing · API</string>
+    <string name="stt_notice">Only the recording you choose to send goes to the selected server. Use a trusted HTTPS service compatible with OpenAI audio transcriptions.</string>
+    <string name="stt_external">Use Android voice input</string>
+    <string name="stt_add">Add account or model</string>
+    <string name="stt_name">Profile name</string>
+    <string name="stt_url">Base URL or full transcription URL</string>
+    <string name="stt_model">Model ID</string>
+    <string name="stt_key">API key</string>
+    <string name="stt_save">Save and activate</string>
+    <string name="stt_delete">Delete profile</string>
+    <string name="stt_invalid">Check all fields, the HTTPS address and the unique profile name.</string>
+    <string name="stt_storage">Could not access encrypted profiles.</string>
+    <string name="stt_permission">Allow microphone access</string>
+    <string name="stt_record">Start recording</string>
+    <string name="stt_recording">Recording · up to 2 minutes</string>
+    <string name="stt_send">Stop and send</string>
+    <string name="stt_wait">Transcribing…</string>
+    <string name="stt_failed">Transcription failed. Check the connection, URL, model and key.</string>
+    <string name="stt_mic">Recording failed. Check microphone access and try again.</string>
+    <string name="stt_blocked">Voice API is disabled in private and password fields.</string>
+    <string name="stt_limit">Recording stopped at two minutes. Send or cancel?</string>
+    <string name="stt_send_now">Send</string>
+    <string name="stt_saved_key">Saved · re-enter if URL changes</string>
+</resources>
