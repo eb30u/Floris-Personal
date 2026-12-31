@@ -1,14 +1,20 @@
-# Floris Personal
+# Floris Personal · کیبورد فارسی و انگلیسی
 
 کیبورد اندروید برای فارسی و انگلیسی با تایپ صوتی و ترجمه در خود کیبورد. این نسخهٔ مستقل بر پایهٔ [FlorisBoard 0.5.2](https://github.com/florisboard/florisboard/tree/2e82060251897226c0739b9f52d1d051b02305fb) ساخته شده و کنار نسخهٔ اصلی نصب می‌شود.
 
 [دانلود APK](https://github.com/eb30u/Floris-Personal/releases/download/v0.5.2-personal.1/Floris-Personal.apk) · [سورس ZIP](https://github.com/eb30u/Floris-Personal/archive/refs/tags/v0.5.2-personal.1.zip) · [راهنمای فارسی](docs/Guide-fa.md) · [تغییرات](CHANGELOG.md) · [Build instructions](#build-and-test)
 
-<p align="center">
-  <img src="docs/Cloud-Dark-Persian.png" width="30%" alt="کیبورد فارسی"/>
-  <img src="docs/Translation-Persian.png" width="30%" alt="ترجمهٔ فارسی به انگلیسی"/>
-  <img src="docs/Cloud-Dark-English.png" width="30%" alt="English keyboard"/>
-</p>
+## سه نمای کیبورد
+
+| فارسی | ترجمه پیش از درج | English |
+| :---: | :---: | :---: |
+| ![چیدمان فارسی با نیم‌فاصله](docs/Cloud-Dark-Persian.png) | ![ویرایش و درج ترجمهٔ انگلیسی](docs/Translation-Persian.png) | ![English layout in Cloud Dark](docs/Cloud-Dark-English.png) |
+
+## پیش از نصب
+
+- **سازگاری** — اندروید ۸ یا جدیدتر روی ARM64 یا x86_64.
+- **تایپ دوزبانه** — با کلید کرهٔ زمین زبان را عوض کنید.
+- **گفتار و ترجمهٔ ابری** — ابتدا [حریم خصوصی](#حریم-خصوصی) را بخوانید و اطلاعات سرویس خودتان را وارد کنید.
 
 ## نصب و استفاده
 
@@ -16,9 +22,13 @@
 
 ۲. برای تغییر زبان، کرهٔ زمین را بزنید. در چیدمان فارسی، میکروفون سمت چپ، حذف سمت راست و نیم‌فاصله کنار فاصله است. تم‌های Cloud و Cloud Dark با روشنایی سیستم تغییر می‌کنند.
 
+### اتصال سرویس گفتار و ترجمه
+
 ۳. برای گفتار و ترجمه، بخش **Voice & translation · API** و سپس **Add account or model** را باز کنید. در حالت Google Gemini آدرس و مدل‌ها از قبل وارد شده‌اند. کلید خود را وارد کنید و **Save and activate** را بزنید. برای استفاده از چند کلید، **Add API key** را بزنید.
 
 ۴. برای ضبط، میکروفون را لمس کنید. در حالت API با لمس بعدی ضبط ارسال می‌شود. برای لغو پیش از ارسال × را بزنید. برای ترجمه، در نوار ابزار روی نماد ترجمه بزنید، زبان‌ها را انتخاب کنید و متن را بنویسید. پس از بررسی نتیجه، «درج» را بزنید.
+
+### تنظیمات ارائه‌دهندگان
 
 | تنظیم | Google Gemini | سرویس سازگار با OpenAI |
 |---|---|---|
